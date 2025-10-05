@@ -1,12 +1,7 @@
-:root {
-  --md-sys-color-primary: #6750a4;
-  --md-sys-color-on-surface: #1d1b20;
-}
-
 body {
   margin: 0;
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  background-color: #f7f2ff;
+  background-color: var(--md-sys-color-surface);
 }
 
 .app-shell {
@@ -15,9 +10,9 @@ body {
   flex-direction: column;
   color: var(--md-sys-color-on-surface);
   background:
-    radial-gradient(circle at top right, rgba(208, 188, 255, 0.24), transparent 55%),
-    radial-gradient(circle at 20% 80%, rgba(130, 117, 194, 0.22), transparent 60%),
-    linear-gradient(180deg, rgba(245, 238, 255, 0.96), rgba(253, 247, 255, 0.92));
+    radial-gradient(circle at top right, color-mix(in srgb, var(--md-sys-color-primary-container) 24%, transparent), transparent 55%),
+    radial-gradient(circle at 20% 80%, color-mix(in srgb, var(--md-sys-color-secondary) 22%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--md-sys-color-surface) 96%, transparent), color-mix(in srgb, var(--md-sys-color-surface) 92%, transparent));
 }
 
 .top-app-bar {
@@ -30,8 +25,8 @@ body {
   gap: 2rem;
   padding: 1rem clamp(1.5rem, 5vw, 4rem);
   backdrop-filter: blur(18px);
-  background: rgba(253, 247, 255, 0.92);
-  border-bottom: 1px solid rgba(121, 116, 126, 0.16);
+  background: color-mix(in srgb, var(--md-sys-color-surface) 92%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 16%, transparent);
 }
 
 .app-brand {
@@ -43,6 +38,8 @@ body {
 .app-logo {
   width: 48px;
   height: 48px;
+  border-radius: 24px;
+  box-shadow: 1px 1px 1px 1px color-mix(in srgb, var(--md-sys-color-on-surface) 20%, transparent);
 }
 
 .brand-copy {
@@ -72,7 +69,7 @@ body {
   font-weight: 500;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: rgba(29, 27, 32, 0.65);
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 65%, transparent);
 }
 
 .display-small {
@@ -105,19 +102,19 @@ body {
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  background-color: rgba(99, 91, 113, 0.14);
-  color: rgba(29, 27, 32, 0.68);
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 14%, transparent);
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 68%, transparent);
 }
 
 .on-surface-variant {
-  color: rgba(29, 27, 32, 0.72);
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 72%, transparent);
 }
 
 .highlight {
   display: inline-flex;
   padding: 0.4rem 0.9rem;
   border-radius: 999px;
-  background: rgba(101, 80, 164, 0.12);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
   color: var(--md-sys-color-primary);
 }
 
@@ -128,7 +125,7 @@ body {
 }
 
 .nav-link {
-  color: rgba(29, 27, 32, 0.72);
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 72%, transparent);
   text-decoration: none;
   position: relative;
   padding: 0.25rem 0;
@@ -178,9 +175,13 @@ body {
   padding: clamp(2.75rem, 5vw, 4.25rem);
   border-radius: 32px;
   overflow: hidden;
-  background: linear-gradient(135deg, rgba(101, 80, 164, 0.18), rgba(235, 225, 255, 0.65));
-  border: 1px solid rgba(101, 80, 164, 0.18);
-  box-shadow: 0 32px 64px rgba(30, 20, 60, 0.12);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--md-sys-color-primary) 18%, transparent),
+    color-mix(in srgb, var(--md-sys-color-primary-container) 65%, transparent)
+  );
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 18%, transparent);
+  box-shadow: 0 32px 64px color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
 }
 
 .hero-actions {
@@ -204,17 +205,17 @@ body {
 
 .cta-button--filled {
   background-color: var(--md-sys-color-primary);
-  color: white;
-  box-shadow: 0 14px 35px rgba(103, 80, 164, 0.3);
+  color: var(--md-sys-color-on-primary);
+  box-shadow: 0 14px 35px color-mix(in srgb, var(--md-sys-color-primary) 30%, transparent);
 }
 
 .cta-button--tonal {
-  background-color: rgba(103, 80, 164, 0.12);
+  background-color: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
   color: var(--md-sys-color-primary);
 }
 
 .cta-button--outline {
-  border: 1px solid rgba(103, 80, 164, 0.32);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 32%, transparent);
   color: var(--md-sys-color-primary);
   background-color: transparent;
 }
@@ -238,7 +239,11 @@ body {
 .hero-gradient {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at top right, rgba(255, 255, 255, 0.6), transparent 65%);
+  background: radial-gradient(
+    circle at top right,
+    color-mix(in srgb, var(--md-sys-color-surface) 60%, transparent),
+    transparent 65%
+  );
   z-index: 0;
 }
 
@@ -246,10 +251,10 @@ body {
   position: relative;
   padding: 1.5rem;
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.78);
+  background: color-mix(in srgb, var(--md-sys-color-surface) 78%, transparent);
   backdrop-filter: blur(16px);
-  border: 1px solid rgba(101, 80, 164, 0.15);
-  box-shadow: 0 16px 40px rgba(30, 20, 60, 0.12);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 15%, transparent);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
   z-index: 1;
 }
 
@@ -265,7 +270,7 @@ body {
 
 .hero-card__supporting {
   font-size: 0.95rem;
-  color: rgba(29, 27, 32, 0.72);
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 72%, transparent);
   margin-bottom: 1.2rem;
 }
 
@@ -274,7 +279,7 @@ body {
   border-radius: 999px;
   border: none;
   background-color: var(--md-sys-color-primary);
-  color: white;
+  color: var(--md-sys-color-on-primary);
   font-weight: 600;
   cursor: pointer;
 }
@@ -303,9 +308,9 @@ body {
   gap: 0.85rem;
   padding: 1.75rem;
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.86);
-  border: 1px solid rgba(101, 80, 164, 0.16);
-  box-shadow: 0 14px 32px rgba(30, 20, 60, 0.12);
+  background: color-mix(in srgb, var(--md-sys-color-surface) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+  box-shadow: 0 14px 32px color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
 }
 
 .feature-card button {
@@ -313,7 +318,7 @@ body {
   padding: 0.6rem 1rem;
   border-radius: 999px;
   border: none;
-  background-color: rgba(103, 80, 164, 0.14);
+  background-color: color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
   color: var(--md-sys-color-primary);
   font-weight: 600;
   cursor: pointer;
@@ -327,8 +332,8 @@ body {
 .guideline-item {
   padding: 1.75rem;
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(101, 80, 164, 0.12);
+  background: color-mix(in srgb, var(--md-sys-color-surface) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
@@ -339,7 +344,7 @@ body {
   padding: 0.6rem 1rem;
   border-radius: 999px;
   border: none;
-  background-color: rgba(103, 80, 164, 0.14);
+  background-color: color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
   color: var(--md-sys-color-primary);
   font-weight: 600;
   cursor: pointer;
@@ -348,8 +353,8 @@ body {
 .newsletter {
   padding: clamp(2.25rem, 6vw, 3.25rem);
   border-radius: 28px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(101, 80, 164, 0.18);
+  background: color-mix(in srgb, var(--md-sys-color-surface) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 18%, transparent);
 }
 
 .newsletter-form {
@@ -368,14 +373,14 @@ body {
   font-size: 0.85rem;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: rgba(29, 27, 32, 0.7);
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 70%, transparent);
 }
 
 .newsletter-field input {
   padding: 0.85rem 1rem;
   border-radius: 16px;
-  border: 1px solid rgba(101, 80, 164, 0.22);
-  background-color: rgba(255, 255, 255, 0.94);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 22%, transparent);
+  background-color: color-mix(in srgb, var(--md-sys-color-surface) 94%, transparent);
 }
 
 .newsletter-form button {
@@ -384,7 +389,7 @@ body {
   border-radius: 999px;
   border: none;
   background-color: var(--md-sys-color-primary);
-  color: white;
+  color: var(--md-sys-color-on-primary);
   font-weight: 600;
   cursor: pointer;
 }
@@ -392,7 +397,7 @@ body {
 .app-footer {
   margin-top: auto;
   padding: 2rem clamp(1.5rem, 5vw, 4rem);
-  background: rgba(41, 35, 57, 0.12);
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -406,7 +411,7 @@ body {
 }
 
 .footer-links a {
-  color: rgba(29, 27, 32, 0.72);
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 72%, transparent);
   text-decoration: none;
   font-weight: 600;
 }

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import './HomePage.css';
-import logo from '../logo.svg';
+import logo from '../logo.png';
 
 function HomePage() {
   return (

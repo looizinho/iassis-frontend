@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import './AuthPage.css';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { db } from '../firebase';
+import { apiRequest } from '../services/api';
+import { persistUser, loadStoredUser } from '../services/authStorage';
 
 const initialFormState = {
   username: '',
@@ -10,7 +10,14 @@ const initialFormState = {
   password: '',
 };
 
+function sanitizePayload(payload) {
+  return Object.fromEntries(
+    Object.entries(payload).filter(([, value]) => value !== undefined)
+  );
+}
+
 function AuthPage() {
+  const navigate = useNavigate();
   const [mode, setMode] = useState('login');
   const [formData, setFormData] = useState(initialFormState);
   const [status, setStatus] = useState({ type: 'idle', message: '' });
@@ -54,6 +61,86 @@ function AuthPage() {
     return { ok: true, payload: { username, normalizedUsername, password } };
   };
 
+  const handleRegister = async ({ username, normalizedUsername, password, age }) => {
+    const users = await apiRequest('/users');
+    const alreadyExists = users.some((user) => user?.nome?.toLowerCase() === normalizedUsername);
+
+    if (alreadyExists) {
+      setStatus({ type: 'error', message: 'Nome de usuário já cadastrado.' });
+      return;
+    }
+
+    const body = sanitizePayload({
+      tipo: 'aluno',
+      nome: username,
+      turmas: age ? [String(age)] : [],
+      redacoes: [],
+      credenciais: { password },
+      idade: age,
+    });
+
+    const createdUser = await apiRequest('/user/new', {
+      method: 'POST',
+      body,
+    });
+
+    persistUser(createdUser, {
+      passwordFallback: password,
+      usernameFallback: username,
+    });
+
+    setStatus({
+      type: 'success',
+      message: 'Cadastro realizado com sucesso! Faça login para continuar.',
+    });
+    setMode('login');
+    setFormData({ username, age: '', password: '' });
+  };
+
+  const handleLogin = async ({ username, normalizedUsername, password }) => {
+    const users = await apiRequest('/users');
+    const match = users.find((user) => user?.nome?.toLowerCase() === normalizedUsername);
+
+    if (!match) {
+      setStatus({ type: 'error', message: 'Usuário não encontrado.' });
+      return;
+    }
+
+    const storedPassword =
+      match?.credenciais?.password ?? match?.password ?? match?.senha ?? match?.passwordFallback;
+
+    if (storedPassword && storedPassword !== password) {
+      setStatus({ type: 'error', message: 'Senha incorreta.' });
+      return;
+    }
+
+    if (!storedPassword) {
+      const stored = loadStoredUser(normalizedUsername);
+      if (stored?.passwordFallback && stored?.passwordFallback !== password) {
+        setStatus({ type: 'error', message: 'Senha incorreta.' });
+        return;
+      }
+
+      persistUser(match, {
+        passwordFallback: password,
+        usernameFallback: username,
+      });
+    } else {
+      persistUser(match, {
+        passwordFallback: storedPassword,
+        usernameFallback: username,
+      });
+    }
+
+    setStatus({
+      type: 'success',
+      message: `Login efetuado! Bem-vindo, ${match.nome ?? username}.`,
+    });
+    setFormData(initialFormState);
+
+    navigate('/', { replace: true });
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setStatus({ type: 'idle', message: '' });
@@ -65,73 +152,20 @@ function AuthPage() {
       return;
     }
 
-    const { username, normalizedUsername, password, age } = validation.payload;
-
     setSubmitting(true);
 
     try {
-      const userRef = doc(db, 'users', normalizedUsername);
-      const userSnapshot = await getDoc(userRef);
-
       if (mode === 'register') {
-        if (userSnapshot.exists()) {
-          setStatus({ type: 'error', message: 'Nome de usuário já cadastrado.' });
-          return;
-        }
-
-        await setDoc(userRef, {
-          username,
-          age,
-          password,
-          createdAt: new Date().toISOString(),
-        });
-
-        setStatus({ type: 'success', message: 'Cadastro realizado! Faça login.' });
-        setMode('login');
-        setFormData({ username, age: '', password: '' });
+        await handleRegister(validation.payload);
         return;
       }
 
-      if (!userSnapshot.exists()) {
-        setStatus({ type: 'error', message: 'Usuário não encontrado.' });
-        return;
-      }
-
-      const storedUser = userSnapshot.data();
-
-      if (storedUser.password !== password) {
-        setStatus({ type: 'error', message: 'Senha incorreta.' });
-        return;
-      }
-
-      setStatus({
-        type: 'success',
-        message: `Login efetuado! Bem-vindo, ${storedUser.username}.`,
-      });
-      setFormData(initialFormState);
+      await handleLogin(validation.payload);
     } catch (error) {
-      console.error('Firebase operation failed', error);
-
-      if (error?.code === 'permission-denied') {
-        setStatus({
-          type: 'error',
-          message:
-            'Permissão negada. Ajuste as regras do Firestore ou autentique o usuário para continuar.',
-        });
-        return;
-      }
-
-      if (error?.code === 'unavailable') {
-        setStatus({
-          type: 'error',
-          message: 'Serviço indisponível no momento. Verifique sua conexão e tente novamente.',
-        });
-        return;
-      }
-
+      console.error('Falha na comunicação com o backend', error);
       setStatus({
         type: 'error',
-        message: 'Falha ao comunicar com o Firebase. Consulte o console para detalhes.',
+        message: 'Não foi possível comunicar com o servidor. Tente novamente.',
       });
     } finally {
       setSubmitting(false);
@@ -153,7 +187,7 @@ function AuthPage() {
         <header className="auth-header">
           <h1>{mode === 'login' ? 'Entrar' : 'Cadastrar'}</h1>
           <p className="auth-subtitle">
-            Utilize nome de usuário, idade e senha para acessar ou criar a sua conta.
+            Utilize o usuário e a senha para acessar ou criar a sua conta.
           </p>
         </header>
 
@@ -166,14 +200,14 @@ function AuthPage() {
               autoComplete="username"
               value={formData.username}
               onChange={handleChange}
-              maxLength={32}
+              maxLength={64}
               required
               placeholder="Ex: maria_dev"
             />
           </label>
 
           <label className="auth-field">
-            <span>Age</span>
+            <span>Idade</span>
             <input
               type="number"
               name="age"
@@ -187,7 +221,7 @@ function AuthPage() {
           </label>
 
           <label className="auth-field">
-            <span>Password</span>
+            <span>Senha</span>
             <input
               type="password"
               name="password"

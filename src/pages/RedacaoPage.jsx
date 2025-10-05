@@ -86,7 +86,6 @@ function RedacaoPage() {
           { default: Header },
           { default: List },
           { default: Marker },
-          colorPluginModule,
           { default: Undo },
           { default: DragDrop },
         ] =
@@ -97,52 +96,85 @@ function RedacaoPage() {
             import('@editorjs/header'),
             import('@editorjs/list'),
             import('@editorjs/marker'),
-            import('editorjs-text-color-plugin'),
             import('editorjs-undo'),
             import('editorjs-drag-drop'),
           ]);
 
-        const ColorPlugin =
-          colorPluginModule?.default ??
-          colorPluginModule?.ColorPlugin ??
-          colorPluginModule;
+        const ensureSafeCommentPlugin = () => {
+          if (!CommentTool || CommentTool.__md3Patched) {
+            return;
+          }
 
-        if (!ColorPlugin) {
-          throw new Error('editorjs-text-color-plugin não pôde ser carregado.');
-        }
+          const escapeAttr = (value) => {
+            const safeValue = value == null ? '' : String(value);
+            if (typeof window !== 'undefined' && window.CSS?.escape) {
+              return window.CSS.escape(safeValue);
+            }
+            return safeValue.replace(/"/g, '\\"');
+          };
 
-        const defaultTextColorConfig = {
-          colorCollections: [
-            '#6750a4',
-            '#21005d',
-            '#005ac1',
-            '#0d6e84',
-            '#7d5260',
-            '#b3261e',
-            '#ff8b09',
-            '#4caf50',
-            '#000000',
-            '#ffffff',
-          ],
-          defaultColor: '#6750a4',
-          type: 'text',
-          customPicker: true,
-        };
+          CommentTool.prototype.renderCommentComponent = function renderCommentComponent() {
+            this.hideCommentComponent();
 
-        class TextColorTool extends ColorPlugin {
-          constructor(args) {
-            const safeArgs = args ?? {};
-            const mergedConfig = {
-              ...defaultTextColorConfig,
-              ...(safeArgs.config ?? {}),
+            const commentComponent = document.createElement('div');
+            const firstBlock = this.api.blocks.getBlockByIndex(0);
+            const firstBlockId = firstBlock?.id;
+
+            let containerSelector = null;
+            if (firstBlockId) {
+              containerSelector = `div[data-id="${escapeAttr(firstBlockId)}"]`;
+            }
+
+            const container = containerSelector ? document.querySelector(containerSelector) : null;
+
+            if (!container) {
+              console.warn('editorjs-comment: container não encontrado para renderizar os comentários.');
+              return;
+            }
+
+            commentComponent.id = 'comment-container-id';
+            container.appendChild(commentComponent);
+
+            const currentBlockId = this.blockId;
+            if (!currentBlockId) {
+              return;
+            }
+
+            const renderPayload = {
+              commentBlockId: this.commentBlockId,
+              blockId: currentBlockId,
+              onClose: () => this.onClose(),
+              addCommentBlockData: (data) => this.addCommentBlockData(data),
+              removeBlockComments: () => this.removeBlockComments(),
             };
 
-            super({
-              ...safeArgs,
-              config: mergedConfig,
-            });
-          }
-        }
+            const response = this.renderBody(renderPayload);
+
+            if (response === null) {
+              console.warn('editorjs-comment: nenhum componente de comentário retornado.');
+              return;
+            }
+
+            if (response instanceof HTMLElement) {
+              commentComponent.appendChild(response);
+            } else {
+              import('react-dom/client')
+                .then(({ createRoot }) => {
+                  const root = createRoot(commentComponent);
+                  root.render(response);
+                })
+                .catch((error) => {
+                  console.error('editorjs-comment: falha ao renderizar componente React', error);
+                });
+            }
+
+            this.setActiveClass();
+          };
+
+          CommentTool.__md3Patched = true;
+        };
+
+        ensureSafeCommentPlugin();
 
         if (!editorContainerRef.current.id) {
           editorContainerRef.current.id = 'redacao-editor';
@@ -373,7 +405,7 @@ function RedacaoPage() {
           tools: {
             header: {
               class: Header,
-              inlineToolbar: ['link', 'comment', 'bold', 'marker', 'textColor'],
+              inlineToolbar: ['link', 'comment', 'bold', 'marker'],
               config: {
                 placeholder: 'Título da seção',
                 levels: [2, 3, 4],
@@ -382,11 +414,11 @@ function RedacaoPage() {
             },
             paragraph: {
               class: Paragraph,
-              inlineToolbar: ['bold', 'italic', 'marker', 'textColor', 'link', 'comment'],
+              inlineToolbar: ['bold', 'italic', 'marker', 'link', 'comment'],
             },
             list: {
               class: List,
-              inlineToolbar: ['marker', 'textColor', 'link', 'comment'],
+              inlineToolbar: ['marker', 'link', 'comment'],
               config: {
                 defaultStyle: 'unordered',
               },
@@ -394,10 +426,6 @@ function RedacaoPage() {
             marker: {
               class: Marker,
               shortcut: 'CMD+SHIFT+H',
-            },
-            textColor: {
-              class: TextColorTool,
-              config: defaultTextColorConfig,
             },
             comment: {
               class: CommentTool,
