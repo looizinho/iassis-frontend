@@ -1,15 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import './RedacaoPage.css';
+import { apiRequest } from '../services/api';
+import { readCurrentUser, STORAGE_KEY } from '../services/authStorage';
 
 function RedacaoPage() {
   const editorContainerRef = useRef(null);
   const editorRef = useRef(null);
   const commentsStoreRef = useRef(new Map());
   const undoRef = useRef(null);
+  const dragDropRef = useRef(null);
+  const [currentUser, setCurrentUser] = useState(() => readCurrentUser());
   const [isReady, setIsReady] = useState(false);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
+  const [metadata, setMetadata] = useState({
+    titulo: '',
+    turma: '',
+    professor: '',
+    status: 'Rascunho',
+  });
+
+  const handleMetadataChange = (event) => {
+    const { name, value } = event.target;
+    setMetadata((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const sanitizePayload = (input) =>
+    Object.fromEntries(
+      Object.entries(input).filter(([, value]) =>
+        value !== undefined && value !== null && value !== ''
+      )
+    );
 
   const createCommentId = () => {
     if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -18,6 +40,35 @@ function RedacaoPage() {
 
     return `comment-${Math.random().toString(36).slice(2, 11)}`;
   };
+
+  useEffect(() => {
+    const syncUser = () => {
+      setCurrentUser(readCurrentUser());
+    };
+
+    const handleStorage = (event) => {
+      if (event?.key && event.key !== STORAGE_KEY) {
+        return;
+      }
+      syncUser();
+    };
+
+    window.addEventListener('md3-auth-change', syncUser);
+    window.addEventListener('storage', handleStorage);
+
+    return () => {
+      window.removeEventListener('md3-auth-change', syncUser);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  useEffect(() => {
+    setMetadata((prev) => ({
+      ...prev,
+      professor:
+        prev.professor || (currentUser?.tipo === 'professor' ? currentUser?.nome ?? '' : prev.professor),
+    }));
+  }, [currentUser]);
 
   useEffect(() => {
     let isMounted = true;
@@ -35,7 +86,9 @@ function RedacaoPage() {
           { default: Header },
           { default: List },
           { default: Marker },
+          colorPluginModule,
           { default: Undo },
+          { default: DragDrop },
         ] =
           await Promise.all([
             import('@editorjs/editorjs'),
@@ -44,8 +97,52 @@ function RedacaoPage() {
             import('@editorjs/header'),
             import('@editorjs/list'),
             import('@editorjs/marker'),
+            import('editorjs-text-color-plugin'),
             import('editorjs-undo'),
+            import('editorjs-drag-drop'),
           ]);
+
+        const ColorPlugin =
+          colorPluginModule?.default ??
+          colorPluginModule?.ColorPlugin ??
+          colorPluginModule;
+
+        if (!ColorPlugin) {
+          throw new Error('editorjs-text-color-plugin não pôde ser carregado.');
+        }
+
+        const defaultTextColorConfig = {
+          colorCollections: [
+            '#6750a4',
+            '#21005d',
+            '#005ac1',
+            '#0d6e84',
+            '#7d5260',
+            '#b3261e',
+            '#ff8b09',
+            '#4caf50',
+            '#000000',
+            '#ffffff',
+          ],
+          defaultColor: '#6750a4',
+          type: 'text',
+          customPicker: true,
+        };
+
+        class TextColorTool extends ColorPlugin {
+          constructor(args) {
+            const safeArgs = args ?? {};
+            const mergedConfig = {
+              ...defaultTextColorConfig,
+              ...(safeArgs.config ?? {}),
+            };
+
+            super({
+              ...safeArgs,
+              config: mergedConfig,
+            });
+          }
+        }
 
         if (!editorContainerRef.current.id) {
           editorContainerRef.current.id = 'redacao-editor';
@@ -276,7 +373,7 @@ function RedacaoPage() {
           tools: {
             header: {
               class: Header,
-              inlineToolbar: ['link', 'comment', 'bold', 'marker'],
+              inlineToolbar: ['link', 'comment', 'bold', 'marker', 'textColor'],
               config: {
                 placeholder: 'Título da seção',
                 levels: [2, 3, 4],
@@ -285,11 +382,11 @@ function RedacaoPage() {
             },
             paragraph: {
               class: Paragraph,
-              inlineToolbar: ['bold', 'italic', 'marker', 'link', 'comment'],
+              inlineToolbar: ['bold', 'italic', 'marker', 'textColor', 'link', 'comment'],
             },
             list: {
               class: List,
-              inlineToolbar: ['marker', 'link', 'comment'],
+              inlineToolbar: ['marker', 'textColor', 'link', 'comment'],
               config: {
                 defaultStyle: 'unordered',
               },
@@ -297,6 +394,10 @@ function RedacaoPage() {
             marker: {
               class: Marker,
               shortcut: 'CMD+SHIFT+H',
+            },
+            textColor: {
+              class: TextColorTool,
+              config: defaultTextColorConfig,
             },
             comment: {
               class: CommentTool,
@@ -316,6 +417,10 @@ function RedacaoPage() {
 
             if (!undoRef.current) {
               undoRef.current = new Undo({ editor: instance });
+            }
+
+            if (!dragDropRef.current) {
+              dragDropRef.current = new DragDrop(instance);
             }
           },
         });
@@ -344,6 +449,7 @@ function RedacaoPage() {
 
       editorRef.current = null;
       undoRef.current = null;
+      dragDropRef.current = null;
       setIsReady(false);
 
       if (editorContainerRef.current) {
@@ -357,6 +463,11 @@ function RedacaoPage() {
       return;
     }
 
+    if (!currentUser?._id) {
+      setMessage('Faça login para enviar a redação.');
+      return;
+    }
+
     setSaving(true);
     setMessage('');
 
@@ -366,12 +477,29 @@ function RedacaoPage() {
         ([target, comments]) => ({ target, comments })
       );
 
-      console.info('EditorJS output', output);
-      console.info('EditorJS comments', commentsSnapshot);
-      setMessage('Rascunho salvo no console com conteúdo e comentários.');
+      const payload = sanitizePayload({
+        aluno: currentUser._id,
+        professor: metadata.professor,
+        turma: metadata.turma,
+        titulo: metadata.titulo || 'Redação sem título',
+        status: metadata.status || 'Rascunho',
+        data: {
+          editor: output,
+          comments: commentsSnapshot,
+          savedAt: new Date().toISOString(),
+        },
+      });
+
+      const response = await apiRequest('/redacao/new', {
+        method: 'POST',
+        body: payload,
+      });
+
+      console.info('Redação registrada', response);
+      setMessage('Redação enviada ao servidor com sucesso.');
     } catch (error) {
-      console.error('Falha ao salvar o conteúdo do Editor.js', error);
-      setMessage('Não foi possível salvar o rascunho. Tente novamente.');
+      console.error('Falha ao salvar a redação', error);
+      setMessage('Não foi possível enviar a redação. Tente novamente.');
     } finally {
       setSaving(false);
     }
@@ -397,11 +525,74 @@ function RedacaoPage() {
               <p className="editor-subtitle">
                 Utilize blocos para organizar parágrafos, listas e muito mais.
               </p>
+              {currentUser?.nome && (
+                <p className="editor-user" role="status">
+                  Conectado como <strong>{currentUser.nome}</strong>
+                </p>
+              )}
             </div>
-            <button type="button" onClick={handleSave} disabled={!isReady || saving}>
-              {saving ? 'Salvando...' : 'Salvar rascunho'}
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!isReady || saving || !currentUser?._id}
+            >
+              {saving ? 'Salvando...' : 'Enviar redação'}
             </button>
           </header>
+
+          <div className="metadata-fields" aria-label="Informações da redação">
+            <label className="metadata-field">
+              <span>Título</span>
+              <input
+                type="text"
+                name="titulo"
+                value={metadata.titulo}
+                onChange={handleMetadataChange}
+                placeholder="Defina um título para a redação"
+                maxLength={120}
+              />
+            </label>
+
+            <label className="metadata-field">
+              <span>Turma</span>
+              <input
+                type="text"
+                name="turma"
+                value={metadata.turma}
+                onChange={handleMetadataChange}
+                placeholder="Ex: 3ºC"
+                maxLength={16}
+              />
+            </label>
+
+            <label className="metadata-field">
+              <span>Professor(a)</span>
+              <input
+                type="text"
+                name="professor"
+                value={metadata.professor}
+                onChange={handleMetadataChange}
+                placeholder="Responsável pela correção"
+                maxLength={64}
+              />
+            </label>
+
+            <label className="metadata-field">
+              <span>Status</span>
+              <select name="status" value={metadata.status} onChange={handleMetadataChange}>
+                <option value="Rascunho">Rascunho</option>
+                <option value="Enviada">Enviada</option>
+                <option value="Correção">Correção</option>
+                <option value="Corrigida">Corrigida</option>
+              </select>
+            </label>
+          </div>
+
+          {!currentUser?._id && (
+            <p className="editor-alert" role="alert">
+              Conecte-se para enviar a redação ao servidor.
+            </p>
+          )}
 
           <div className="editor-wrapper" data-editor-ready={isReady}>
             <div ref={editorContainerRef} className="editor-holder" />
